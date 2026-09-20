@@ -1,45 +1,51 @@
 # Blameless Postmortem - Insiden Kegagalan Deployment Manual
 
 ## Ringkasan Insiden
-Pada simulasi serah-terima manual aplikasi Flask "sentra-digital-batam", peran Operations tidak dapat langsung menjalankan aplikasi dari artefak yang diterima. Aplikasi baru berjalan setelah 2 kali kegagalan dan penyelesaian melalui tebakan, dengan total waktu 6 menit 39 detik. Aplikasi yang sama berjalan normal di lingkungan Developer. Insiden ini adalah simulasi terkontrol untuk memperlihatkan Wall of Confusion.
+Dalam simulasi ini, aplikasi Flask "sentra-digital-batam" diserahkan dari Developer ke Operations dengan cara lama: berkas kode ditambah satu dokumen instruksi (HANDOVER.md). Operations bekerja di laptop yang berbeda dan hanya berpegang pada dokumen itu. Hasilnya, aplikasi baru berjalan setelah 20 menit dan 3 kali gagal, padahal di laptop Developer aplikasi yang sama berjalan normal.
+
+Setelah serah-terima diganti dengan skrip otomatis (setup.sh), Operations di mesin yang berbeda dari mesin Developer menjalankan aplikasi dalam 3 menit tanpa perlu bertanya. Masih ada 1 kegagalan pada tahap ini, jadi skripnya masih bisa diperbaiki.
+
+Kejadian ini disengaja untuk memperlihatkan "Wall of Confusion", yaitu keadaan ketika pengetahuan Developer tidak ikut sampai ke Operations.
 
 ## Kronologi (timeline)
-Tanggal 20 September 2026 (WIB):
-- 15:25 - Developer menulis kode aplikasi, berkas dependensi, dan dokumen serah-terima (HANDOVER.md).
-- 15:26 - Uji lokal di lingkungan Developer berhasil.
-- 15:28 - Artefak dikemas untuk diserahkan. Berkas dependensi (requirements.txt) tidak ikut terkemas.
-- 15:34 - Operations menerima artefak dan hanya berpegang pada HANDOVER.md.
-- Kegagalan 1: `pip3 install -r requirements.txt` gagal karena berkas tidak ada.
-- Kegagalan 2: `python3 src/app.py` gagal dengan ModuleNotFoundError untuk modul flask.
-- Operations menebak dan menjalankan `pip3 install flask`. Terpasang versi 3.1.3, sedangkan Developer memakai 3.0.3.
-- 15:41 - Aplikasi merespons health check dan insiden dinyatakan selesai.
+Tanggal 21 September 2026 (WIB):
+- Developer menyiapkan kode dan dokumen serah-terima (sekitar 2 menit, karena disalin dari modul), lalu mengirim paketnya ke Operations.
+- Paket menunggu sekitar 3 menit sebelum mulai ditangani.
+- 01:57 - Operations mulai menangani paket dan hanya berpegang pada HANDOVER.md.
+- Operations gagal 3 kali sebelum aplikasi berjalan. Sekitar 17 menit habis untuk membaca pesan galat dan memperbaikinya.
+- 02:17 - Aplikasi menjawab health check. Total waktu 20 menit.
+- Developer dan Operations bertukar peran. Developer melengkapi berkas dependensi, membuat .gitignore, dan menulis setup.sh, lalu mengirim paketnya.
+- 02:54 - Operations menjalankan ./setup.sh dan health check lulus. Total waktu 3 menit, dengan 1 kegagalan.
 
 ## Dampak (waktu terbuang, jumlah kegagalan)
-- Lead Time manual: 6 menit 39 detik.
-- Jumlah kegagalan: 2.
-- Pertanyaan yang seharusnya diajukan ke Developer tetapi tidak dapat dijawab: 5 (berkas dependensi, versi Flask, venv atau global, versi Python, alamat dan port).
-- Lingkungan tidak identik: Flask 3.1.3 (global pengguna) di Operations dan 3.0.3 (virtual environment) di Developer.
-- Flow Efficiency proses serah-terima 58,8%, dengan 5 dari 10 menit kerja aktif dipakai untuk memperbaiki galat.
+- Waktu terbuang: 20 menit untuk satu kali serah-terima. Dari 23 menit kerja aktif seluruh alur, 17 menit dipakai untuk memperbaiki galat.
+- Jumlah kegagalan: 3.
+- Pertanyaan yang seharusnya diajukan ke Developer tetapi tidak bisa: 2.
+- Flow Efficiency 85,2% (23 dari 27 menit). Angka ini terlihat bagus, tetapi kalau waktu perbaikan galat tidak dihitung sebagai kerja yang bernilai, tinggal 22,2% (6 dari 27 menit).
+- Sesudah otomasi: waktu turun dari 20 menit menjadi 3 menit (hemat 17 menit), kegagalan dari 3 menjadi 1, pertanyaan tak terjawab dari 2 menjadi 0, dan langkah manual dari 4 menjadi 1.
 
 ## Akar Masalah pada SISTEM (bukan pada orang)
-1. Serah-terima bergantung pada dokumen manual yang tidak memiliki standar isi maupun daftar periksa (checklist).
-2. Tidak ada verifikasi bahwa artefak dapat dijalankan di lingkungan bersih sebelum diserahkan.
-3. Dependensi tidak dikemas dan dikunci bersama kode secara otomatis, sehingga satu berkas yang tertinggal tidak terdeteksi.
-4. Pengetahuan tentang cara menjalankan aplikasi tidak tertulis dalam bentuk yang dapat dieksekusi.
-5. Jalur klarifikasi antar peran tidak tersedia saat serah-terima, sehingga kekurangan informasi tidak dapat segera ditutup.
+1. Serah-terima memakai dokumen bebas tanpa standar isi maupun daftar periksa. Hanya 60% isi dokumen yang bisa langsung dipakai.
+2. Tidak ada pengujian di lingkungan bersih sebelum paket diserahkan. Kode berjalan sempurna di laptop Developer, tetapi masalah baru ketahuan setelah Operations mencobanya.
+3. Dependensi tidak dikunci dan dikemas bersama kode secara otomatis. Tahap instalasi hanya 20% yang langsung berhasil, dan itu titik paling bermasalah.
+4. Cara menjalankan aplikasi tersimpan di kepala orang dan di dokumen, bukan dalam bentuk yang bisa langsung dijalankan.
+5. Bertanya saat serah-terima itu mahal: harus menunggu jawaban, konteks kerja terputus, dan bergantung pada orangnya sedang ada atau tidak.
+
+Tidak satu pun dari ini adalah kesalahan seseorang. Kalau Developer dan Operations diganti orang lain, kejadian yang sama bisa terulang.
 
 ## Tindakan Perbaikan (action items) + penanggung jawab peran
 | Tindakan | Penanggung jawab | Status |
 |---|---|---|
-| Menyertakan dan mengunci dependensi (flask==3.0.3) dalam requirements.txt di repository | Developer | Selesai |
-| Mengganti dokumen manual dengan skrip setup.sh (cek prasyarat, venv, instalasi, health check) | Developer | Selesai |
-| Menyimpan artefak di Git dengan .gitignore agar venv dan berkas rahasia tidak ikut | Developer | Selesai |
-| Menjalankan setup.sh di lingkungan bersih sebelum setiap serah-terima | Operations | Diusulkan sebagai standar |
+| Mengunci dependensi (flask==3.0.3) dalam requirements.txt dan menyimpannya bersama kode di Git | Developer | Selesai |
+| Mengganti dokumen manual dengan skrip setup.sh (cek prasyarat, virtual environment, instalasi, health check) | Developer | Selesai |
+| Membuat .gitignore agar .venv dan berkas rahasia tidak ikut tersimpan | Developer | Selesai |
+| Menelusuri dan memperbaiki penyebab 1 kegagalan yang masih terjadi setelah otomasi | Developer | Diusulkan |
+| Menguji setup.sh di lingkungan bersih sebelum setiap serah-terima | Operations | Diusulkan |
 | Menambahkan pemeriksaan otomatis pada pipeline CI/CD | Developer dan Operations | Diusulkan (materi minggu berikutnya) |
 
 ## Pelajaran yang Diambil
-- Kegagalan berasal dari desain proses serah-terima, bukan dari kelalaian peran tertentu. Mengganti personel tidak akan mencegah kejadian serupa.
-- Pengetahuan sebaiknya dituangkan menjadi kode yang dijalankan, bukan dokumen yang dibaca.
-- Setelah otomasi, Lead Time turun dari 6 menit 39 detik menjadi 9 detik (dengan cache pip), kegagalan dari 2 menjadi 0, dan pertanyaan tak terjawab dari 5 menjadi 0.
-- Perilaku berhenti saat gagal (set -euo pipefail) membuat masalah terdeteksi tepat di sumbernya.
-- Angka 9 detik dibantu cache pip. Pada mesin yang benar-benar baru, waktunya akan lebih lama.
+- Gagalnya serah-terima adalah masalah cara kerja, bukan masalah orang. Buktinya kode langsung jalan (100%), dan begitu serah-terima diganti dengan skrip, waktunya turun dari 20 menit menjadi 3 menit.
+- Pengetahuan lebih aman ditulis sebagai skrip yang dijalankan daripada dokumen yang dibaca.
+- Otomasi mengurangi masalah tetapi tidak menghilangkannya. Masih ada 1 kegagalan, jadi skrip juga perlu diuji dan diperbaiki terus.
+- Ukur kondisi sebelum dan sesudah perbaikan, supaya klaim "lebih baik" punya bukti.
+- Waktu 3 menit bisa berbeda di mesin lain, misalnya karena cache dan kecepatan internet.
