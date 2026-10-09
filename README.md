@@ -27,7 +27,7 @@ Repository ini berisi layanan web sederhana milik perusahaan fiktif **PT Sentra 
 | Keterangan     | Isi                              |
 |----------------|----------------------------------|
 | Nama           | Tubagus Kafka                    |
-| NIM            | `<isi NIM>`                      |
+| NIM            | 4332511024                     |
 | Kelas          | RKS 3A Malam                     |
 | Mata Kuliah    | DevOps (RKS305)                  |
 | Dosen Pengampu | Antoni Haikal                    |
